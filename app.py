@@ -51,7 +51,7 @@ PAGES = [
     {"path": "/trips/plan", "label": "Plan a Trip"},
     {"path": "/trips", "label": "My Trips"},
     {"path": "/friends", "label": "Friends"},
-    {"path": "/summit-log", "label": "Summit Log", "checkpoint": 7},
+    {"path": "/summit-log", "label": "Summit Log"},
 ]
 
 GEAR_CATEGORIES = [
@@ -221,15 +221,24 @@ def objectives():
         params.append(season)
     clause = (" WHERE " + " AND ".join(where)) if where else ""
 
+    # Logged-in users see a check mark next to peaks they have summited.
+    if g.user:
+        summited_sql = ("EXISTS (SELECT 1 FROM trips st WHERE st.user_id = %s AND st.status = 'completed' "
+                        "AND st.objective_id = objectives.id)")
+        summited_params = [g.user["id"]]
+    else:
+        summited_sql, summited_params = "FALSE", []
+
     with get_db().cursor() as cur:
         cur.execute("SELECT COUNT(*) AS n FROM objectives" + clause, params)
         total = cur.fetchone()["n"]
         total_pages = max(1, -(-total // PER_PAGE))
         page = min(page, total_pages)
         cur.execute(
-            "SELECT id, name, region, difficulty, elevation_ft, best_season FROM objectives"
+            "SELECT id, name, region, difficulty, elevation_ft, best_season, " + summited_sql
+            + " AS summited FROM objectives"
             + clause + " ORDER BY elevation_ft DESC NULLS LAST, name LIMIT %s OFFSET %s",
-            params + [PER_PAGE, (page - 1) * PER_PAGE],
+            summited_params + params + [PER_PAGE, (page - 1) * PER_PAGE],
         )
         rows = cur.fetchall()
         regions, difficulties, seasons = _filter_options(cur)
@@ -1495,6 +1504,163 @@ def partner_gear(trip_id, user_id):
         objective_name = cur.fetchone()["name"]
     return render_template("partner_gear.html", owner_name=target["name"], items=items, trip_id=trip_id,
                            objective_name=objective_name, total_oz=sum(i["weight_oz"] for i in items))
+
+
+# ---------------------------------------------------------------------------
+# Summit Log: everything you have finished or turned around on, plus progress
+# ---------------------------------------------------------------------------
+SUMMIT_SHOWS = {"all": "All trips", "summits": "Summits only", "attempts": "Attempts only"}
+
+
+def trip_year(trip_date):
+    """'2026-07-12' -> '2026'; a missing or malformed date -> 'undated'."""
+    try:
+        return str(datetime.date.fromisoformat(trip_date).year)
+    except (TypeError, ValueError):
+        return "undated"
+
+
+def load_summit_rows(cur, user_id):
+    cur.execute(
+        "SELECT t.id, t.trip_date, t.status, t.notes, o.id AS objective_id, o.name AS objective_name, "
+        "o.region, o.elevation_ft, o.difficulty, "
+        "EXISTS (SELECT 1 FROM trip_reports r WHERE r.trip_id = t.id) AS has_report "
+        "FROM trips t JOIN objectives o ON o.id = t.objective_id "
+        "WHERE t.user_id = %s AND t.status IN ('completed', 'attempted') "
+        "ORDER BY t.trip_date DESC NULLS LAST, t.id DESC",
+        (user_id,),
+    )
+    rows = cur.fetchall()
+    for r in rows:
+        r["year"] = trip_year(r["trip_date"])
+    return rows
+
+
+def summit_stats(rows):
+    """Totals for the progress tiles, worked out from every completed/attempted trip."""
+    done = [r for r in rows if r["status"] == "completed"]
+    attempts = [r for r in rows if r["status"] == "attempted"]
+    peaks = {}
+    for r in done:
+        peaks.setdefault(r["objective_id"], r)
+    highest = max((r for r in peaks.values() if r["elevation_ft"]), key=lambda r: r["elevation_ft"], default=None)
+    tried = len(done) + len(attempts)
+    return {
+        "summits": len(done),
+        "attempts": len(attempts),
+        "unique_peaks": len(peaks),
+        "peak_ids": set(peaks),
+        "success_pct": round(100 * len(done) / tried) if tried else None,
+        "total_elevation": sum(r["elevation_ft"] or 0 for r in peaks.values()),
+        "highest": highest,
+        "latest": done[0] if done else None,
+    }
+
+
+def filter_summit_rows(rows, show, year):
+    if show == "summits":
+        rows = [r for r in rows if r["status"] == "completed"]
+    elif show == "attempts":
+        rows = [r for r in rows if r["status"] == "attempted"]
+    if year:
+        rows = [r for r in rows if r["year"] == year]
+    return rows
+
+
+def summit_filters():
+    """Read and validate ?show= and ?year= (anything unexpected falls back to no filter)."""
+    show = request.args.get("show", "all")
+    if show not in SUMMIT_SHOWS:
+        show = "all"
+    return show, request.args.get("year", "").strip()
+
+
+@app.route("/summit-log")
+@login_required
+def summit_log():
+    show, year = summit_filters()
+    today = datetime.date.today().isoformat()
+    with get_db().cursor() as cur:
+        rows = load_summit_rows(cur, g.user["id"])
+        stats = summit_stats(rows)
+        cur.execute("SELECT id, name, region, elevation_ft FROM objectives ORDER BY elevation_ft DESC NULLS LAST, name")
+        library = cur.fetchall()
+        cur.execute(
+            "SELECT t.id, t.trip_date, o.name AS objective_name FROM trips t JOIN objectives o ON o.id = t.objective_id "
+            "WHERE t.user_id = %s AND t.status = 'planned' AND t.trip_date >= %s ORDER BY t.trip_date, t.id LIMIT 3",
+            (g.user["id"], today),
+        )
+        upcoming = cur.fetchall()
+
+    years = sorted({r["year"] for r in rows if r["year"] != "undated"}, reverse=True)
+    if any(r["year"] == "undated" for r in rows):
+        years.append("undated")
+    if year not in years:
+        year = ""
+
+    by_region = {}
+    for o in library:
+        entry = by_region.setdefault(o["region"], {"region": o["region"], "total": 0, "done": 0})
+        entry["total"] += 1
+        entry["done"] += o["id"] in stats["peak_ids"]
+    for entry in by_region.values():
+        entry["pct"] = round(100 * entry["done"] / entry["total"])
+    regions = sorted(by_region.values(), key=lambda e: (-e["done"], e["region"]))
+    next_goals = [o for o in library if o["id"] not in stats["peak_ids"]][:5]
+    library_pct = round(100 * stats["unique_peaks"] / len(library)) if library else 0
+    by_year = {}
+    for r in rows:
+        if r["status"] == "completed":
+            by_year[r["year"]] = by_year.get(r["year"], 0) + 1
+
+    shown = filter_summit_rows(rows, show, year)
+    return render_template(
+        "summit_log.html", rows=shown, all_count=len(rows), stats=stats, show=show, year=year, years=years,
+        shows=SUMMIT_SHOWS, regions=regions, library_total=len(library), library_pct=library_pct,
+        next_goals=next_goals, upcoming=upcoming,
+        by_year=sorted(by_year.items(), key=lambda kv: kv[0], reverse=True),
+    )
+
+
+def csv_safe(value):
+    """Stop spreadsheet programs from running a cell as a formula (=, +, -, @ at the start)."""
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+@app.route("/summit-log.csv")
+@login_required
+def summit_log_csv():
+    import csv
+    import io
+    show, year = summit_filters()
+    with get_db().cursor() as cur:
+        rows = load_summit_rows(cur, g.user["id"])
+    rows = list(reversed(filter_summit_rows(rows, show, year)))  # oldest first reads naturally
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["date", "status", "objective", "region", "elevation_ft", "difficulty", "notes"])
+    for r in rows:
+        writer.writerow([csv_safe(r["trip_date"]), r["status"], csv_safe(r["objective_name"]), csv_safe(r["region"]),
+                         r["elevation_ft"] if r["elevation_ft"] is not None else "", r["difficulty"],
+                         csv_safe(r["notes"])])
+    return Response(out.getvalue(), mimetype="text/csv", headers={
+        "Content-Disposition": "attachment; filename=basecamp-summit-log.csv"})
+
+
+@app.errorhandler(500)
+def server_error(_exc):
+    return render_template("error.html", title="Something went wrong on our side",
+                           message="The error has been logged. Please try again in a moment."), 500
+
+
+@app.after_request
+def security_headers(resp):
+    """Cheap, safe browser protections (no CSP: the pages use the CDN and a few inline scripts)."""
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return resp
 
 
 def _planned_view(label, checkpoint):

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Summit Log{% endblock %}
+{% block content %}
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <h1 class="h2 mb-1">Summit Log</h1>
+      <p class="text-muted mb-0">Everything you have finished or turned around on, and how much of the library you have climbed.</p>
+    </div>
+    <div class="d-flex gap-2 d-print-none">
+      {% if all_count %}<a class="btn btn-outline-secondary btn-sm" id="export-csv" href="/summit-log.csv?show={{ show }}&year={{ year }}">Download CSV</a>{% endif %}
+      <a class="btn btn-primary btn-sm" href="/trips/plan">Plan a trip</a>
+    </div>
+  </div>
+
+  {% if not all_count %}
+  <div class="alert alert-secondary" id="summit-empty">
+    <strong>Nothing logged yet.</strong> Your Summit Log fills in when you mark a trip
+    <em>Completed</em> (you reached the top) or <em>Attempted</em> (you turned around).
+    <a href="/trips">Open My Trips</a> or <a href="/trips/plan">plan your first trip</a>.
+  </div>
+  {% endif %}
+
+  <div class="row g-3 mb-4" id="summit-stats">
+    <div class="col-6 col-md-3"><div class="stat-tile"><div class="stat-value" id="stat-summits">{{ stats.summits }}</div><div class="stat-label">Summits</div></div></div>
+    <div class="col-6 col-md-3"><div class="stat-tile"><div class="stat-value" id="stat-peaks">{{ stats.unique_peaks }}</div><div class="stat-label">Different peaks</div></div></div>
+    <div class="col-6 col-md-3"><div class="stat-tile"><div class="stat-value" id="stat-attempts">{{ stats.attempts }}</div><div class="stat-label">Attempts (turned around)</div></div></div>
+    <div class="col-6 col-md-3"><div class="stat-tile"><div class="stat-value" id="stat-success">{% if stats.success_pct is none %}-{% else %}{{ stats.success_pct }}%{% endif %}</div><div class="stat-label">Summit rate</div></div></div>
+    <div class="col-6 col-md-3"><div class="stat-tile"><div class="stat-value" id="stat-elevation">{{ "{:,}".format(stats.total_elevation) }} ft</div><div class="stat-label">Summit elevation, all peaks</div></div></div>
+    <div class="col-6 col-md-3"><div class="stat-tile"><div class="stat-value" id="stat-highest" style="font-size:1.2rem">{% if stats.highest %}<a href="/objectives/{{ stats.highest.objective_id }}">{{ stats.highest.objective_name }}</a>{% else %}-{% endif %}</div><div class="stat-label">Highest summit{% if stats.highest %} ({{ "{:,}".format(stats.highest.elevation_ft) }} ft){% endif %}</div></div></div>
+    <div class="col-12 col-md-6"><div class="stat-tile"><div class="stat-value" id="stat-latest" style="font-size:1.2rem">{% if stats.latest %}<a href="/trips/{{ stats.latest.id }}">{{ stats.latest.objective_name }}</a>{% else %}-{% endif %}</div><div class="stat-label">Most recent summit{% if stats.latest %} ({{ stats.latest.trip_date | pretty_date }}){% endif %}</div></div></div>
+  </div>
+
+  <h2 class="h5">Library progress</h2>
+  <div class="mb-1 small" id="library-summary">You have summited <strong>{{ stats.unique_peaks }}</strong> of <strong>{{ library_total }}</strong> objectives in the library ({{ library_pct }}%).</div>
+  <div class="progress mb-3" style="height: 1.1rem" role="progressbar" aria-label="Share of the objective library summited"
+       aria-valuenow="{{ library_pct }}" aria-valuemin="0" aria-valuemax="100">
+    <div class="progress-bar" style="width: {{ library_pct }}%">{{ library_pct }}%</div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <div class="col-md-6">
+      <h3 class="h6 text-uppercase text-muted">By region</h3>
+      <ul class="list-unstyled mb-0" id="region-progress">
+      {% for r in regions %}
+        <li class="mb-2">
+          <div class="d-flex justify-content-between small"><span>{{ r.region }}</span><span>{{ r.done }} / {{ r.total }}</span></div>
+          <div class="progress" style="height:.5rem" role="progressbar" aria-label="{{ r.region }} progress" aria-valuenow="{{ r.pct }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ r.pct }}%"></div></div>
+        </li>
+      {% endfor %}
+      </ul>
+    </div>
+    <div class="col-md-6">
+      {% if upcoming %}
+      <h3 class="h6 text-uppercase text-muted">Up next</h3>
+      <ul class="list-group mb-3" id="up-next">
+        {% for t in upcoming %}<li class="list-group-item d-flex justify-content-between"><a href="/trips/{{ t.id }}">{{ t.objective_name }}</a><span class="text-muted small">{{ t.trip_date | pretty_date }}</span></li>{% endfor %}
+      </ul>
+      {% endif %}
+      {% if next_goals %}
+      <h3 class="h6 text-uppercase text-muted">Next goals (highest peaks you have not summited)</h3>
+      <ul class="list-group" id="next-goals">
+        {% for o in next_goals %}<li class="list-group-item d-flex justify-content-between"><a href="/objectives/{{ o.id }}">{{ o.name }}</a><span class="text-muted small">{{ "{:,}".format(o.elevation_ft) if o.elevation_ft else "-" }} ft</span></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if by_year %}
+  <p class="small text-muted" id="by-year">Summits by year: {% for y, n in by_year %}<strong>{{ y }}</strong>: {{ n }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
+  {% endif %}
+
+  {% if all_count %}
+  <h2 class="h5 mt-4">Log</h2>
+  <form class="row g-2 mb-3 d-print-none" method="get" action="/summit-log">
+    <div class="col-6 col-md-3">
+      <label class="form-label small" for="show">Show</label>
+      <select class="form-select" id="show" name="show">
+        {% for key, label in shows.items() %}<option value="{{ key }}"{% if key == show %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label small" for="year">Year</label>
+      <select class="form-select" id="year" name="year">
+        <option value="">All years</option>
+        {% for y in years %}<option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y | capitalize }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-3 d-flex align-items-end gap-2">
+      <button class="btn btn-primary" type="submit">Apply</button>
+      <a class="btn btn-outline-secondary" href="/summit-log">Clear</a>
+    </div>
+  </form>
+  <p class="small text-muted" id="log-count">{{ rows | length }} entr{{ 'y' if rows | length == 1 else 'ies' }}</p>
+  {% if rows %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle" id="summit-table">
+      <thead><tr><th>Date</th><th>Objective</th><th>Outcome</th><th class="text-end">Elevation</th><th>Difficulty</th><th>Report</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td class="text-nowrap">{{ r.trip_date | pretty_date }}</td>
+          <td><a href="/trips/{{ r.id }}">{{ r.objective_name }}</a><div class="small text-muted">{{ r.region }}</div></td>
+          <td><span class="badge {% if r.status == 'completed' %}text-bg-success{% else %}text-bg-warning{% endif %}">{{ 'Summited' if r.status == 'completed' else 'Turned around' }}</span></td>
+          <td class="text-end">{{ "{:,}".format(r.elevation_ft) if r.elevation_ft else "-" }} ft</td>
+          <td>{{ r.difficulty }}</td>
+          <td>{% if r.has_report %}<span title="You wrote a conditions report">&#10003;</span>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="alert alert-secondary">No entries match those filters. <a href="/summit-log">Clear the filters</a>.</div>
+  {% endif %}
+  {% endif %}
+{% endblock %}

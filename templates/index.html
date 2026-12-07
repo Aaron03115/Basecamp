@@ -1,16 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Home{% endblock %}
 {% block content %}
-  <div class="p-5 mb-4 bg-body-tertiary rounded-3">
+  <div class="p-5 mb-4 hero">
     <div class="container-fluid py-3">
       <h1 class="display-5 fw-bold">Basecamp</h1>
-      <p class="col-md-9 fs-5">
+      <p class="col-md-9 fs-5 lead">
         Plan the trip, pack the pack, log the summit &mdash; all in one place.
         Basecamp ties your objective, your gear loadout, and your completion
         record into a single connected trip, instead of scattering them across
         notes apps, spreadsheets, and guidebooks.
       </p>
-      <a class="btn btn-primary btn-lg" href="/objectives" role="button">Browse objectives</a>
+      <a class="btn btn-light btn-lg" href="/objectives" role="button">Browse objectives</a>
+      {% if current_user %}
+      <a class="btn btn-outline-light btn-lg" href="/summit-log" role="button">My Summit Log</a>
+      {% else %}
+      <a class="btn btn-outline-light btn-lg" href="/signup" role="button">Create an account</a>
+      {% endif %}
     </div>
   </div>
 

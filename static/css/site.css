@@ -1,0 +1,62 @@
+/* Basecamp site styles: small layer on top of Bootstrap 5. */
+:root {
+  --bc-accent: #1f6f5c;        /* pine green */
+  --bc-accent-dark: #17564a;
+  --bc-ink: #1d2a2f;
+  --bc-soft: #f3f6f5;
+  --bs-primary: var(--bc-accent);
+  --bs-primary-rgb: 31, 111, 92;
+  --bs-link-color: var(--bc-accent);
+  --bs-link-color-rgb: 31, 111, 92;
+  --bs-link-hover-color: var(--bc-accent-dark);
+  --bs-link-hover-color-rgb: 23, 86, 74;
+}
+.btn-primary {
+  --bs-btn-bg: var(--bc-accent); --bs-btn-border-color: var(--bc-accent);
+  --bs-btn-hover-bg: var(--bc-accent-dark); --bs-btn-hover-border-color: var(--bc-accent-dark);
+  --bs-btn-active-bg: var(--bc-accent-dark); --bs-btn-active-border-color: var(--bc-accent-dark);
+  --bs-btn-disabled-bg: var(--bc-accent); --bs-btn-disabled-border-color: var(--bc-accent);
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--bc-accent); --bs-btn-border-color: var(--bc-accent);
+  --bs-btn-hover-bg: var(--bc-accent); --bs-btn-hover-border-color: var(--bc-accent);
+  --bs-btn-active-bg: var(--bc-accent-dark); --bs-btn-active-border-color: var(--bc-accent-dark);
+}
+.text-bg-primary { background-color: var(--bc-accent) !important; }
+.progress-bar { background-color: var(--bc-accent); }
+
+body { color: var(--bc-ink); background: #fff; }
+h1, h2, h3, h4, h5 { letter-spacing: -0.01em; }
+.navbar-brand { font-weight: 700; letter-spacing: 0.02em; }
+.navbar-dark.bg-dark { background-color: #14231f !important; }
+.navbar .nav-link.active { font-weight: 600; border-bottom: 2px solid #6fd3b6; }
+
+/* Keyboard users: visible focus everywhere, and a skip link. */
+:focus-visible { outline: 3px solid #6fd3b6; outline-offset: 2px; }
+.skip-link { position: absolute; left: .5rem; top: -4rem; z-index: 2000; background: #fff; padding: .5rem .75rem;
+  border-radius: .25rem; transition: top .15s; }
+.skip-link:focus { top: .5rem; }
+
+/* Tables and cards */
+.table > thead th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #5a6b70;
+  border-bottom-width: 2px; white-space: nowrap; }
+.table-hover > tbody > tr:hover > * { background-color: var(--bc-soft); }
+.card, .list-group-item { border-color: #dfe7e5; }
+.hero { background: linear-gradient(135deg, #14231f 0%, #1f6f5c 100%); color: #fff; border-radius: 1rem; }
+.hero .lead { color: #dff3ec; }
+
+/* Summit Log stat tiles */
+.stat-tile { border: 1px solid #dfe7e5; border-radius: .75rem; padding: 1rem 1.1rem; background: var(--bc-soft); height: 100%; }
+.stat-tile .stat-value { font-size: 1.9rem; font-weight: 700; line-height: 1.1; color: var(--bc-accent-dark); }
+.stat-tile .stat-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: #5a6b70; }
+.summited-mark { color: var(--bc-accent); font-weight: 700; }
+
+footer a { color: inherit; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* Printing (checklists, summit log): hide the chrome, use plain black on white. */
+@media print {
+  body { color: #000; }
+  .stat-tile { border-color: #999; background: none; }
+  a { text-decoration: none; color: inherit; }
+}

@@ -8,7 +8,7 @@
     <li class="breadcrumb-item"><a href="/objectives">Objectives</a></li>
     <li class="breadcrumb-item active" aria-current="page">{{ o.name }}</li>
   </ol></nav>
-  <h1 class="h2">{{ o.name }}</h1>
+  <h1 class="h2">{{ o.name }}{% if my_trips | selectattr('status', 'equalto', 'completed') | list %} <span class="badge fs-6 align-middle text-bg-success" id="summited-badge">Summited</span>{% endif %}</h1>
   <p class="text-muted">{{ o.region }}</p>
 
   <div class="row g-3 mb-4">
@@ -55,7 +55,7 @@
     {% endfor %}
     </ul>
   {% else %}
-    <p class="text-muted">No trip reports yet. Reports will appear here once the summit log is built.</p>
+    <p class="text-muted">No trip reports yet. Add a conditions report to one of your trips and it will appear here, anonymously.</p>
   {% endif %}
 
   <a class="btn btn-primary" href="/trips/plan?objective={{ o.id }}">Plan a trip here</a>

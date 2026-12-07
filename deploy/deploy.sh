@@ -88,8 +88,14 @@ $SSH "cd ${APP_DIR} \
 echo "==> Checking http://${HOST}/api/health"
 for i in 1 2 3 4 5 6 7 8 9 10; do
   if curl -fsS "http://${HOST}/api/health" >/dev/null 2>&1; then
-    echo "Deploy succeeded: http://${HOST}/"
-    exit 0
+    echo "==> Health check passed, running the smoke test"
+    if bash "$(dirname "$0")/smoke-test.sh" "$HOST"; then
+      echo "Deploy succeeded: http://${HOST}/"
+      exit 0
+    fi
+    echo "ERROR: the app is up but a page check failed (see above). Check the logs with:" >&2
+    echo "       ssh -i ${KEY} ${REMOTE_USER}@${HOST} 'sudo journalctl -u ${APP_NAME} -n 50'" >&2
+    exit 1
   fi
   sleep 2
 done

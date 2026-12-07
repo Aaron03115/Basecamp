@@ -45,7 +45,7 @@
       <tbody>
       {% for o in objectives %}
         <tr>
-          <td><a href="/objectives/{{ o.id }}">{{ o.name }}</a></td>
+          <td><a href="/objectives/{{ o.id }}">{{ o.name }}</a>{% if o.summited %} <span class="summited-mark" title="You have summited this" aria-label="Summited">&#10003;</span>{% endif %}</td>
           <td>{{ o.region }}</td>
           <td>{{ o.difficulty }}</td>
           <td class="text-end">{{ "{:,}".format(o.elevation_ft) if o.elevation_ft else "-" }} ft</td>
